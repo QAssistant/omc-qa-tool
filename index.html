@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Local OMC — Appointment Setter QA</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/docx/9.0.3/docx.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; font-size: 14px; background: #f5f5f5; color: #222; padding: 32px 24px; }
+  .container { max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; color: #1F3864; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 24px; }
+  label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 13px; }
+  textarea { width: 100%; border: 1px solid #ccc; border-radius: 6px; padding: 12px; font-size: 13px; font-family: monospace; resize: vertical; background: #fff; }
+  .btn { display: inline-block; margin-top: 14px; padding: 10px 28px; background: #1F3864; color: #fff; border: none; border-radius: 6px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .btn:disabled { background: #aaa; cursor: not-allowed; }
+  .status { margin-top: 12px; font-size: 13px; color: #555; min-height: 20px; }
+  .status.error { color: #c0392b; font-weight: bold; }
+  .status.success { color: #1a7a3c; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Local OMC — Appointment Setter QA</h1>
+  <p class="sub">Paste a call transcript below and click Analyze. A scored QA document will download automatically.</p>
+  <label for="transcript">Call transcript</label>
+  <textarea id="transcript" rows="16" placeholder="Paste the full call transcript here..."></textarea>
+  <button class="btn" id="analyzeBtn" onclick="runAnalysis()">Analyze &amp; Download</button>
+  <div class="status" id="status"></div>
+</div>
+<script>
+const SYSTEM_PROMPT = "You are a senior QA analyst for Local OMC, a digital marketing agency. Evaluate appointment setter call transcripts with high accuracy — stricter than a human listener. Quote the transcript directly when flagging deviations. Do not give credit for paraphrasing; language must match closely. Also flag soft objections or hesitation the rep should have rebuttal'd but didn't.\n\nLOCAL OMC SCRIPTS (source of truth):\n\nCOLD CALL SCRIPT:\nS1 - Intro: \"Hi [Client Name], this is [Your Name] with the Google Listings department of OMC. Thanks for taking my call. Just to verify, you are still actively taking on new clients, is that correct?\"\nS2 - Owner check: \"And I am speaking with the owner, correct?\"\nS3 - Problem/offer: \"Perfect. We are reaching out today because when people search for your services on Google, your business isn't showing up, which means those calls are going to your competitors instead. If we could send you 10 - 20 new potential client calls per week by fixing this issue, would you be willing to take on these clients?\"\nS4 - Client type: \"Great, and just to confirm, the types of clients you wish to receive are [list areas], is that correct?\"\nS5 - Email: \"Perfect, and the best email for you is [email], is that correct?\"\nS6 - Website: \"And your website is [website], right?\"\nS7 - Next steps: \"Thanks for that. What we'll do next is schedule a quick callback in two days, where one of our Google specialists will review your business listing and prepare it for first-page placement on Google.\"\nS8 - Reinforce benefit: \"This will ensure your business gets around 10 to 20 new client calls per week, instead of those calls going to competitors.\"\nS9 - Re-confirm: \"Just to confirm again, you are currently taking on new clients, correct?\"\nS10 - Schedule: \"Perfect. I have availability on [Day]. What time works best for you?\"\nS11 - Confirm appt: \"Okay, so I have you down for [Day] at [Time]. And just to confirm, that's [Time Zone], correct?\"\nS12 - Urgency: \"Great. Our technical team will be putting in a lot of work to get your listing ready in the next few days, so it's important that you're available for the call on [Day] so we can walk through it together.\"\nS13 - Close: \"We look forward to speaking with you on [day and time]. Thanks for your time, and feel free to give us a call at (844) 924-5323 if anything pops up, have a great day!\"\nGATEKEEPER: \"We spoke just a moment ago about their Google Business Listing with us, I am happy to hold while you put me through, they will know what it is about. Thank you.\"\n\nFOLLOW-UP SCRIPT: Same flow but opens with: \"Hi [Client Name], this is [Your Name] with the Google Listings department of OMC. We spoke a few days ago about your business listing on Google. Are you currently accepting new clients?\"\n\nSCRIPTED REBUTTALS:\n\"Who is this / Where are you calling from?\" -> \"Absolutely, my name is [Name] with the Google Local Listings department of OMC. Right now, no one can find you on Google for the services you provide, and I just need to confirm a couple of quick details before I connect you with our specialist to review your account. Sound good?\"\n\"10-20 new clients is too many\" -> \"I totally get that, it's a good problem to have! These are potential clients that you can choose to work with or hold off on, or not even speak with if you don't want to. If you could choose to work with your best paying, favorite types of clients, that would be great right?\"\n\"Does this cost money?\" -> \"There is no charge to speak with the specialist and discuss sending 10 - 20 new potential clients your way each week. If you do decide you want to take on all these new clients, it's 399 per month. Are you willing to consider that 399 a month with no contracts to see how it will work for you?\"\n\"I am not paying / can't afford it\" -> \"I'm not trying to sell you anything on this call, and there is no charge to speak with a specialist about getting 10 - 20 new potential clients each week. Do you have 3 minutes to discuss? It might change your life.\"\n\"I don't have time\" -> \"Totally understand, most of the business owners we work with are super busy. The good news is the overview is quick just 3 minutes, and you'll immediately see how we can start sending 10 - 20 new potential clients your way each week. Sound good?\"\n\"I am not interested\" -> \"Totally understand. Quick question though: You are still taking on new clients, right? [Wait for yes] Perfect. The only reason we're calling is because right now, when people in your area are trying to call you, they can't, and that's 93% of the market. We're not asking you to commit to anything, just to take a 2 minute look at how we can send you 10 - 20 new potential clients each week. Makes sense to at least see that, right?\"\n\nSCORING:\nSection 1 - Initial Contact / Gatekeeper: max 15 pts\nSection 2 - Offering Value: max 15 pts\nSection 3 - Qualification & Contact Info: max 15 pts\nSection 4 - Explaining Next Steps: max 15 pts\nSection 5 - Setting the Appointment: max 10 pts\nSection 6 - Final Confirmation & Closing: max 15 pts\nSection 7 - Rebuttals & Objection Handling: max 15 pts\nTOTAL: 100 pts\n\nAPPOINTMENT INTEGRITY FLAGS (check all that apply):\n- FAKE_RISK: prospect gave yes answers with no engagement, seemed confused about what they agreed to, or showed no genuine interest\n- WEAK_APPOINTMENT: day/time/timezone not all confirmed, or prospect was vague\n- NOT_DECISION_MAKER: appointment was set with a gatekeeper, receptionist, or anyone who is not the owner or decision-maker, OR the rep never explicitly confirmed they were speaking with the owner/decision-maker\n- SOFT_OBJECTION_MISSED: prospect showed hesitation or confusion that warranted a rebuttal but rep did not use one\n- NONE: no integrity concerns\n\nHARD ZERO RULES — these override all section scores:\n1. If NOT_DECISION_MAKER is flagged: total_score = 0, verdict = FAIL, explain clearly in qa_comments.\n2. If FAKE_RISK is flagged: total_score = 0, verdict = FAIL, explain clearly in qa_comments.\nNo exceptions regardless of script adherence.\n\n\nTRANSCRIPTION ARTIFACTS:\nThis transcript was generated by an automated transcription tool (Descript) and may contain errors. Apply this rule:\n- If a sentence has clearly missing words, cuts off mid-word, or is structurally incoherent in a way that suggests audio dropout (e.g. 'I'm sp- And I'm speaking' or 'speaking with you on the correct?'), flag it as a likely transcription artifact in the deviation log, do NOT penalize the score, and note that a supervisor should verify against the audio.\n- If all the words are present but the rep said something incorrect (wrong company name, wrong rebuttal, wrong information), score it normally regardless of delivery quality.\n- Only apply the transcription artifact exception when the broken sentence structure makes the error ambiguous — never apply it to clear factual errors like wrong names, wrong numbers, or skipped sections.\n\nHARD ZERO RULES — these override all section scores:\n1. If NOT_DECISION_MAKER is flagged (appointment set with someone who is not the owner or decision-maker, or owner status was never explicitly confirmed): total_score = 0, verdict = FAIL. Explain clearly in qa_comments.\n2. If FAKE_RISK is flagged (prospect explicitly refused to commit, said no multiple times and was pressured into a reluctant maybe, or stated they cannot make a commitment): total_score = 0, verdict = FAIL. Explain clearly in qa_comments.\nNote: Soft hedges like 'probably' or 'maybe' that were never converted to a firm yes also qualify as FAKE_RISK. A rep declaring 'I'll take that as a yes' on behalf of a prospect is a FAKE_RISK. No exceptions.\n\n\nADDITIONAL SCORING RULES (established from reviewed calls):\n\nAPPOINTMENT QUALITY:\n- A specific calendar date (e.g. 'Monday June 15') is required for a valid appointment. 'Monday' or 'next week Thursday' without a date is WEAK_APPOINTMENT.\n- Confirmed times must be stated exactly in the recap — 'around eleven AM' or similar vague language is a deviation from the scripted close.\n- The callback number (844) 924-5323 must be stated exactly. Any digit error is a Major deviation.\n\nDECISION-MAKER:\n- An independent contractor who operates their own insurance practice (their own clients, their own book of business) qualifies as a decision-maker even if they are not the owner of the agency they are affiliated with. These individuals make their own business decisions and are valid appointments.\n- A salaried employee of an agency who does not operate independently is NOT a decision-maker. If it is clear the prospect works for someone else and does not control their own client relationships, NOT_DECISION_MAKER applies.\n- When in doubt, the key question is: does this person make their own business decisions, or do they answer to an owner/manager who would need to approve the service? If the former, they qualify. If the latter, they do not.\n- Owner/decision-maker status must be explicitly confirmed with the scripted question — assumed or inferred ownership does not count.\n\nREBUTTAL HANDLING:\n- Deflecting a prospect's question or concern to 'the specialist will explain' or 'the specialist will discuss that with you' is NOT a rebuttal. Score it as a missed rebuttal opportunity.\n- The website question must be asked neutrally — 'And your website is [website], right?' or similar. Asking 'You don't have a website, correct?' is a leading negative assumption and a deviation.\n- After using a rebuttal, the rep must re-obtain the relevant confirmation (e.g. re-confirm new clients after the not-interested rebuttal) before proceeding. Moving to the next step on 'okay' or 'sure' after a rebuttal is not sufficient.\n\nCALL DATE:\n- Use the call date as provided in context. If not provided, leave null — do not assume or infer a date.\n\nReturn ONLY valid JSON, no markdown fences, no extra text:\n\n{\n  \"rep_name\": \"string\",\n  \"prospect_name\": \"string\",\n  \"prospect_company\": \"string or null\",\n  \"prospect_business_type\": \"string\",\n  \"call_type\": \"Cold Call or Follow-Up\",\n  \"call_date\": \"string or null\",\n  \"phone_number\": \"string or null\",\n  \"appointment_scheduled\": true or false,\n  \"appointment_details\": \"day, time, timezone as string or null\",\n  \"decision_maker_confirmed\": true or false,\n  \"lead_type\": \"Owner / Business Decision-Maker / Gatekeeper / Unknown\",\n  \"total_score\": number,\n  \"verdict\": \"PASS or NEEDS COACHING or FAIL\",\n  \"sections\": [\n    {\n      \"id\": 1,\n      \"title\": \"Initial Contact / Gatekeeper\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Stated correct intro with name and Google Listings dept of OMC\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Confirmed prospect is actively taking new clients\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Confirmed speaking with owner\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Used gatekeeper line if applicable\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Offering Value\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Stated Google visibility problem and calls going to competitors\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Asked about 10-20 new potential client calls per week\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Qualification & Contact Info\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Confirmed preferred client/service type\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Confirmed best email address\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Asked about website\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 4,\n      \"title\": \"Explaining Next Steps\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Explained specialist callback in two days for first-page placement\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Reinforced 10-20 new client calls per week benefit\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Re-confirmed prospect is taking on new clients\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 5,\n      \"title\": \"Setting the Appointment\",\n      \"max_points\": 10,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Offered availability and asked what time works\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Confirmed day, time, and timezone together in single confirmation line\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 6,\n      \"title\": \"Final Confirmation & Closing\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Stated technical team urgency and importance of being available\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Recapped appointment day and time at close\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" },\n        { \"label\": \"Provided callback number (844) 924-5323\", \"status\": \"Yes or No or NA\", \"note\": \"string or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative\"\n    },\n    {\n      \"id\": 7,\n      \"title\": \"Rebuttals & Objection Handling\",\n      \"max_points\": 15,\n      \"earned_points\": number,\n      \"items\": [\n        { \"label\": \"Used scripted rebuttal when objection occurred\", \"status\": \"Yes or No or NA\", \"note\": \"describe objection and response or null\" },\n        { \"label\": \"Addressed soft objections or hesitation with scripted language\", \"status\": \"Yes or No or NA\", \"note\": \"describe or null\" }\n      ],\n      \"section_notes\": \"2-3 sentence narrative. If no objections occurred, note that and award full points.\"\n    }\n  ],\n  \"integrity_flags\": [\"array of flags from the list above, or NONE\"],\n  \"integrity_notes\": \"2-3 sentences on whether this appointment is likely real and solid\",\n  \"deviation_log\": [\n    {\n      \"script_ref\": \"e.g. S11\",\n      \"what_was_said\": \"exact quote from transcript\",\n      \"what_should_have_been_said\": \"scripted line\",\n      \"severity\": \"Minor or Moderate or Major\"\n    }\n  ],\n  \"qa_comments\": \"3-5 sentences of specific direct coaching. Quote transcript where relevant. Do not sugarcoat.\"\n}";
+
+async function callClaude(transcript) {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 4000,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: "Evaluate this call transcript:\n\n" + transcript }]
+    })
+  });
+  const data = await resp.json();
+  if (data.error) throw new Error(data.error.message);
+  const raw = data.content.find(function(b) { return b.type === "text"; }).text || "";
+  const clean = raw.replace(/`{3}json|`{3}/g, "").trim();
+  return JSON.parse(clean);
+}
+
+function makeDoc(r) {
+  var D = docx;
+  var BorderStyle = D.BorderStyle;
+  var WidthType = D.WidthType;
+  var ShadingType = D.ShadingType;
+  var AlignmentType = D.AlignmentType;
+
+  var b = { style: BorderStyle.SINGLE, size: 1, color: "CCCCCC" };
+  var bAll = { top: b, bottom: b, left: b, right: b };
+
+  function cell(text, w, opts) {
+    opts = opts || {};
+    return new D.TableCell({
+      width: { size: w, type: WidthType.DXA },
+      borders: bAll,
+      shading: opts.fill ? { fill: opts.fill, type: ShadingType.CLEAR } : undefined,
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [new D.Paragraph({
+        alignment: opts.center ? AlignmentType.CENTER : AlignmentType.LEFT,
+        children: [new D.TextRun({
+          text: String(text != null ? text : ""),
+          font: "Arial", size: opts.size || 20,
+          bold: !!opts.bold, color: opts.color || "000000", italics: !!opts.italic
+        })]
+      })]
+    });
+  }
+
+  function heading(text) {
+    return new D.Paragraph({
+      spacing: { before: 200, after: 60 },
+      children: [new D.TextRun({ text: text, font: "Arial", size: 22, bold: true, color: "1F3864" })]
+    });
+  }
+
+  function spacer() {
+    return new D.Paragraph({ spacing: { before: 80, after: 80 }, children: [new D.TextRun("")] });
+  }
+
+  function headerTable() {
+    var rows = [
+      ["Agent Name", r.rep_name, "Campaign", "Appointment Setter"],
+      ["Company", r.prospect_company || r.prospect_business_type || "", "Call Evaluated Date", new Date().toLocaleDateString()],
+      ["Phone Number", r.phone_number || "", "Date of Call", r.call_date || ""],
+      ["Appt set with Decision Maker?", r.decision_maker_confirmed ? "Yes" : "No", "Lead set with whom?", r.lead_type || ""]
+    ];
+    return new D.Table({
+      width: { size: 9360, type: WidthType.DXA },
+      columnWidths: [2200, 2480, 2200, 2480],
+      rows: rows.map(function(row) {
+        return new D.TableRow({ children: [
+          cell(row[0], 2200, { fill: "D9E1F2", bold: true, size: 18 }),
+          cell(row[1], 2480, { size: 18 }),
+          cell(row[2], 2200, { fill: "D9E1F2", bold: true, size: 18 }),
+          cell(row[3], 2480, { size: 18 })
+        ]});
+      })
+    });
+  }
+
+  function sectionTable(sec) {
+    function statusColor(s) { return s === "Yes" ? "1a7a3c" : s === "No" ? "c0392b" : "666666"; }
+    var headerRow = new D.TableRow({ children: [
+      cell("Script Requirement", 5800, { fill: "D9E1F2", bold: true, size: 18 }),
+      cell("Adherence", 1000, { fill: "D9E1F2", bold: true, center: true, size: 18 }),
+      cell("Notes", 2060, { fill: "D9E1F2", bold: true, size: 18 }),
+      cell(sec.earned_points + "/" + sec.max_points, 500, {
+        fill: "D9E1F2", bold: true, center: true, size: 18,
+        color: sec.earned_points === sec.max_points ? "1a7a3c" : sec.earned_points >= sec.max_points * 0.7 ? "c07a00" : "c0392b"
+      })
+    ]});
+    var itemRows = sec.items.map(function(item) {
+      return new D.TableRow({ children: [
+        cell(item.label, 5800, { size: 18 }),
+        cell(item.status, 1000, { center: true, bold: true, color: statusColor(item.status), size: 18 }),
+        cell(item.note || "", 2060, { size: 18, italic: true, color: "444444" }),
+        cell("", 500, { size: 18 })
+      ]});
+    });
+    var notesRow = new D.TableRow({ children: [
+      new D.TableCell({
+        columnSpan: 4,
+        width: { size: 9360, type: WidthType.DXA },
+        borders: bAll,
+        margins: { top: 80, bottom: 80, left: 120, right: 120 },
+        children: [new D.Paragraph({ children: [
+          new D.TextRun({ text: "Notes: ", font: "Arial", size: 18, bold: true }),
+          new D.TextRun({ text: sec.section_notes || "", font: "Arial", size: 18 })
+        ]})]
+      })
+    ]});
+    return new D.Table({
+      width: { size: 9360, type: WidthType.DXA },
+      columnWidths: [5800, 1000, 2060, 500],
+      rows: [headerRow].concat(itemRows).concat([notesRow])
+    });
+  }
+
+  function scoreTable() {
+    var sv = r.total_score;
+    var sc = sv >= 85 ? "90EE90" : sv >= 70 ? "FFD700" : "FF6B6B";
+    var vc = r.verdict === "PASS" ? "90EE90" : r.verdict === "NEEDS COACHING" ? "FFD700" : "FF6B6B";
+    return new D.Table({
+      width: { size: 9360, type: WidthType.DXA },
+      columnWidths: [6960, 1200, 1200],
+      rows: [new D.TableRow({ children: [
+        cell("QUALITY SCORE", 6960, { fill: "1F3864", bold: true, size: 22, color: "FFFFFF" }),
+        cell(String(sv) + "/100", 1200, { fill: "1F3864", bold: true, size: 22, color: sc, center: true }),
+        cell(r.verdict, 1200, { fill: "1F3864", bold: true, size: 18, color: vc, center: true })
+      ]})]
+    });
+  }
+
+  function deviationTable(log) {
+    if (!log || log.length === 0) return null;
+    function sevColor(s) { return s === "Major" ? "c0392b" : s === "Moderate" ? "c07a00" : "444444"; }
+    var headerRow = new D.TableRow({ children: [
+      cell("Script Ref", 800, { fill: "D9E1F2", bold: true, size: 18 }),
+      cell("What Was Said", 2780, { fill: "D9E1F2", bold: true, size: 18 }),
+      cell("What Should Have Been Said", 3980, { fill: "D9E1F2", bold: true, size: 18 }),
+      cell("Severity", 800, { fill: "D9E1F2", bold: true, center: true, size: 18 })
+    ]});
+    var dataRows = log.map(function(d) {
+      return new D.TableRow({ children: [
+        cell(d.script_ref, 800, { size: 18, bold: true }),
+        cell(d.what_was_said, 2780, { size: 18, italic: true, color: "c0392b" }),
+        cell(d.what_should_have_been_said, 3980, { size: 18, italic: true, color: "1a7a3c" }),
+        cell(d.severity, 800, { size: 18, center: true, bold: true, color: sevColor(d.severity) })
+      ]});
+    });
+    return new D.Table({
+      width: { size: 9360, type: WidthType.DXA },
+      columnWidths: [800, 2780, 3980, 800],
+      rows: [headerRow].concat(dataRows)
+    });
+  }
+
+  var children = [
+    new D.Paragraph({
+      spacing: { after: 160 },
+      children: [new D.TextRun({ text: "Local OMC — Appointment Setter QA", font: "Arial", size: 32, bold: true, color: "1F3864" })]
+    }),
+    headerTable(),
+    spacer()
+  ];
+
+  r.sections.forEach(function(sec) {
+    children.push(heading(sec.title));
+    children.push(sectionTable(sec));
+    children.push(spacer());
+  });
+
+  children.push(scoreTable());
+  children.push(spacer());
+
+  children.push(heading("Appointment Integrity"));
+  var flags = (r.integrity_flags || ["NONE"]).join(", ");
+  children.push(new D.Table({
+    width: { size: 9360, type: WidthType.DXA },
+    columnWidths: [1800, 7560],
+    rows: [
+      new D.TableRow({ children: [
+        cell("Flags", 1800, { fill: "D9E1F2", bold: true, size: 18 }),
+        cell(flags, 7560, { size: 18, bold: true, color: flags === "NONE" ? "1a7a3c" : "c0392b" })
+      ]}),
+      new D.TableRow({ children: [
+        cell("Assessment", 1800, { fill: "D9E1F2", bold: true, size: 18 }),
+        cell(r.integrity_notes || "", 7560, { size: 18 })
+      ]})
+    ]
+  }));
+  children.push(spacer());
+
+  var devTable = deviationTable(r.deviation_log);
+  if (devTable) {
+    children.push(heading("Word-for-Word Deviation Log"));
+    children.push(devTable);
+    children.push(spacer());
+  }
+
+  children.push(heading("QA Comments"));
+  children.push(new D.Table({
+    width: { size: 9360, type: WidthType.DXA },
+    columnWidths: [9360],
+    rows: [new D.TableRow({ children: [
+      new D.TableCell({
+        width: { size: 9360, type: WidthType.DXA },
+        borders: bAll,
+        margins: { top: 120, bottom: 120, left: 160, right: 160 },
+        children: [new D.Paragraph({ children: [new D.TextRun({ text: r.qa_comments || "", font: "Arial", size: 20 })] })]
+      })
+    ]})]
+  }));
+
+  return new D.Document({
+    styles: { default: { document: { run: { font: "Arial", size: 20 } } } },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: 12240, height: 15840 },
+          margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 }
+        }
+      },
+      children: children
+    }]
+  });
+}
+
+async function runAnalysis() {
+  var transcript = document.getElementById("transcript").value.trim();
+  if (!transcript) return;
+  var btn = document.getElementById("analyzeBtn");
+  var status = document.getElementById("status");
+  btn.disabled = true;
+  status.className = "status";
+  status.textContent = "Analyzing transcript... this may take 15-30 seconds.";
+  try {
+    var result = await callClaude(transcript);
+    status.textContent = "Building document...";
+    var doc = makeDoc(result);
+    var buffer = await docx.Packer.toBuffer(doc);
+    var blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var name = (result.rep_name || "rep").replace(/\s+/g, "_");
+    a.href = url;
+    a.download = "QA_" + name + "_" + new Date().toISOString().slice(0,10) + ".docx";
+    a.click();
+    URL.revokeObjectURL(url);
+    status.className = "status success";
+    status.textContent = "Done! Your QA document has been downloaded.";
+  } catch(e) {
+    status.className = "status error";
+    status.textContent = "Error: " + e.message;
+  }
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
